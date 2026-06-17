@@ -1,0 +1,101 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id             String          @id @default(cuid())
+  name           String
+  email          String          @unique
+  password       String
+  role           String          @default("PROJECT_MANAGER")
+  createdAt      DateTime        @default(now())
+  projects       Project[]
+  purchaseOrders PurchaseOrder[]
+}
+
+model BudgetLine {
+  id             String          @id @default(cuid())
+  name           String
+  description    String?
+  budgetAmount   Float           @default(0)
+  isExtraBudget  Boolean         @default(false)
+  year           Int             @default(2026)
+  ciAllocations  CIBudgetLine[]
+  purchaseOrders PurchaseOrder[]
+}
+
+model Activity {
+  id         String    @id @default(cuid())
+  code       String    @unique
+  name       String
+  department String
+  projects   Project[]
+}
+
+model Project {
+  id             String          @id @default(cuid())
+  name           String
+  description    String?
+  activityId     String?
+  activity       Activity?       @relation(fields: [activityId], references: [id])
+  managerId      String?
+  manager        User?           @relation(fields: [managerId], references: [id])
+  ciId           String?
+  ci             CI?             @relation(fields: [ciId], references: [id])
+  createdAt      DateTime        @default(now())
+  purchaseOrders PurchaseOrder[]
+}
+
+model CI {
+  id             String          @id @default(cuid())
+  name           String          @unique
+  description    String?
+  totalAmount    Float
+  year           Int             @default(2026)
+  approvedAt     DateTime?
+  createdAt      DateTime        @default(now())
+  budgetLines    CIBudgetLine[]
+  projects       Project[]
+  purchaseOrders PurchaseOrder[]
+}
+
+model CIBudgetLine {
+  id           String     @id @default(cuid())
+  ciId         String
+  ci           CI         @relation(fields: [ciId], references: [id], onDelete: Cascade)
+  budgetLineId String
+  budgetLine   BudgetLine @relation(fields: [budgetLineId], references: [id])
+  amount       Float
+}
+
+model Supplier {
+  id             String          @id @default(cuid())
+  name           String
+  nif            String?
+  purchaseOrders PurchaseOrder[]
+}
+
+model PurchaseOrder {
+  id            String     @id @default(cuid())
+  number        String     @unique
+  description   String?
+  amountWithVat Float
+  vatRate       Float      @default(0.23)
+  date          DateTime
+  budgetLineId  String
+  budgetLine    BudgetLine @relation(fields: [budgetLineId], references: [id])
+  ciId          String?
+  ci            CI?        @relation(fields: [ciId], references: [id])
+  projectId     String?
+  project       Project?   @relation(fields: [projectId], references: [id])
+  supplierId    String?
+  supplier      Supplier?  @relation(fields: [supplierId], references: [id])
+  createdById   String?
+  createdBy     User?      @relation(fields: [createdById], references: [id])
+  createdAt     DateTime   @default(now())
+}

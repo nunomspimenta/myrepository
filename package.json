@@ -1,0 +1,14 @@
+{
+  "name": "hub-departamento",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hub interno do departamento: férias e presença no escritório",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "setup": "node --disable-warning=ExperimentalWarning scripts/setup.js",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  }
+}

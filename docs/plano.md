@@ -45,7 +45,7 @@ As linhas marcadas com ◆ são interpretações do pedido original e devem ser 
 | Transição de outros dias ◆ | A tolerância, os Motivos Particulares e a antiguidade não transitam |
 | Transição no primeiro ano | Sem o ano anterior registado, a aplicação não calcula: mostra "Por confirmar" e a gestão indica os dias de cada pessoa |
 | Ano de admissão ◆ | Não há cálculo proporcional: a pessoa recebe o saldo completo |
-| Cobertura ◆ | Abaixo de 60% ou de 50% há um aviso, mas a marcação não é impedida |
+| Cobertura | Abaixo de 60% ou de 50% há um aviso, mas a marcação não é impedida |
 | Percentagens | Calculadas sobre as pessoas ativas no departamento nesse dia |
 | Horas ◆ | Uma ausência de parte do dia não conta como pessoa de férias nem bloqueia o escritório |
 | Privacidade ◆ | A equipa vê que a pessoa está ausente; o tipo de ausência só é visível para a própria e para a gestão |

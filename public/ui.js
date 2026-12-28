@@ -64,6 +64,15 @@ export const dayNames = (dates) => dates.map((d) => WEEKDAYS[weekday(d) - 1].sli
 export const num = (n) => String(n).replace('.', ',');
 export const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 
+/** Frase sobre os dias transitados, ou null se já não interessam. */
+export function carryText(carry, year, today) {
+  if (!carry || carry.until < today) return null;
+  if (!carry.confirmed) return `Dias de ${year - 1}: por confirmar pela gestão.`;
+  if (!carry.left) return null;
+  const provisional = !carry.manual && Number(today.slice(0, 4)) < year;
+  return `${provisional ? 'Até ' : 'Mais '}${plural(carry.left, 'dia', 'dias')} de ${year - 1}, para usar até ${fmtDay(carry.until)}${provisional ? ' (provisório)' : ''}.`;
+}
+
 export const LEVEL_TEXT = { warn: 'Atenção', critical: 'Crítico' };
 
 export const field = (label, control, hint) => h('label', { class: 'field' }, h('span', null, label), control, hint && h('small', null, hint));

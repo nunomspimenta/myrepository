@@ -17,10 +17,11 @@ export const DEFAULT_RULES = {
   warnPct: 60,
   criticalPct: 50,
   minOfficeDays: 3,
+  carryoverMonth: 4, // as férias por gozar podem ser usadas até ao fim deste mês; 0 = não transitam
 };
 const RULE_LIMITS = {
   vacationDays: [0, 60], toleranceDays: [0, 30], personalHours: [0, 200], hoursPerDay: [1, 12],
-  seniorityYears: [0, 50], seniorityDays: [0, 30], warnPct: [0, 100], criticalPct: [0, 100], minOfficeDays: [0, 5],
+  seniorityYears: [0, 50], seniorityDays: [0, 30], warnPct: [0, 100], criticalPct: [0, 100], minOfficeDays: [0, 5], carryoverMonth: [0, 12],
 };
 export const LEAVE_TYPES = {
   vacation: 'Férias', tolerance: 'Dia de tolerância', personal: 'Motivos Particulares', seniority: 'Dias de antiguidade',
@@ -180,6 +181,39 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     return p.seniority_override === 1 ? p.start_date : addYears(p.start_date, r.seniorityYears);
   }
 
+  /** Dias de férias vindos do ano anterior. confirmed = false quando o hub não tem dados para os calcular. */
+  function carryover(p, year, r) {
+    if (!r.carryoverMonth) return null;
+    const until = addDays(r.carryoverMonth === 12 ? `${year + 1}-01-01` : `${year}-${String(r.carryoverMonth + 1).padStart(2, '0')}-01`, -1);
+    const manual = get('SELECT days FROM carryovers WHERE person_id = ? AND year = ?', p.id, year);
+    if (manual) return { total: manual.days, manual: true, confirmed: true, until };
+    if (yearOf(p.start_date) >= year) return { total: 0, manual: false, confirmed: true, until };
+    // Só há histórico fiável se a pessoa já usava o hub no início do ano anterior (ou desde a admissão)
+    const known = [`${year - 1}-04-30`, p.start_date].sort()[1];
+    if (p.created_on > known) return { total: 0, manual: false, confirmed: false, until };
+    return { total: Math.max(0, vacation(p, year - 1, r).left), manual: false, confirmed: true, until };
+  }
+
+  /** Férias base de um ano. Até à data limite, gastam-se primeiro os dias transitados. */
+  function vacation(p, year, r) {
+    const count = (to) => get("SELECT COUNT(*) AS n FROM leave_days WHERE person_id = ? AND type = 'vacation' AND date BETWEEN ? AND ?", p.id, `${year}-01-01`, to).n;
+    const carry = carryover(p, year, r);
+    const fromCarry = carry ? Math.min(carry.total, count(carry.until)) : 0;
+    const used = count(`${year}-12-31`) - fromCarry;
+    return { total: r.vacationDays, used, left: r.vacationDays - used, carry: carry && { ...carry, used: fromCarry, left: carry.total - fromCarry } };
+  }
+
+  function setCarryover(actor, { id, year, days }) {
+    const p = person(Number(id));
+    checkDate(`${year}-01-01`);
+    if (days !== null && (!Number.isInteger(days) || days < 0 || days > 60)) fail('Indique um número de dias entre 0 e 60.');
+    tx(() => {
+      if (days === null) run('DELETE FROM carryovers WHERE person_id = ? AND year = ?', p.id, year);
+      else run('INSERT OR REPLACE INTO carryovers VALUES (?,?,?)', p.id, year, days);
+      audit(actor, 'Dias transitados alterados', `${p.name} · ${year - 1} para ${year}: ${days === null ? 'cálculo automático' : `${days} ${days === 1 ? 'dia' : 'dias'}`}`);
+    });
+  }
+
   function balances(p, year) {
     const r = rules();
     const from = seniorityFrom(p, r);
@@ -193,6 +227,7 @@ export function createHub(db, { today = todayInLisbon } = {}) {
       type, label: LEAVE_TYPES[type], unit: type === 'personal' ? 'h' : 'd',
       total: total[type], used: used[type], left: total[type] - used[type],
       ...(type === 'seniority' && { eligibleFrom: from }),
+      ...(type === 'vacation' && vacation(p, year, r)),
     }));
   }
 
@@ -225,14 +260,22 @@ export function createHub(db, { today = todayInLisbon } = {}) {
         fail(senFrom ? `Só pode usar os dias de antiguidade a partir de ${fmt(senFrom)}.` : 'Não tem direito a dias de antiguidade.');
       }
     }
+    // Marcar férias num ano pode reduzir os dias que transitam para os seguintes
+    const years = [...new Set(dates.map(yearOf))];
+    const later = type !== 'vacation' ? [] : [1, 2, 3].map((n) => years[0] + n).filter((y) => !years.includes(y))
+      .map((year) => ({ year, left: vacation(me, year, r).left }));
     tx(() => {
       for (const d of dates) run('INSERT OR REPLACE INTO leave_days VALUES (?,?,?,?)', me.id, d, type, partial);
-      for (const year of new Set(dates.map(yearOf))) {
+      for (const year of years) {
         const b = balances(me, year).find((x) => x.type === type);
         if (b.left < 0) {
           const unit = b.unit === 'h' ? 'h' : b.left === -1 ? ' dia' : ' dias';
-          fail(`Excede o saldo de ${b.label} de ${year} em ${String(-b.left).replace('.', ',')}${unit}.`);
+          fail(`Excede o saldo de ${b.label} de ${year} em ${String(-b.left).replace('.', ',')}${unit}.${b.carry?.left > 0 ? ` Os dias de ${year - 1} só podem ser usados até ${fmt(b.carry.until)}.` : ''}`);
         }
+      }
+      for (const { year, left } of later) {
+        const after = vacation(me, year, r).left;
+        if (after < 0 && after < left) fail(`Já contou com estes dias para as férias marcadas no início de ${year}. Desmarque-as primeiro.`);
       }
       audit(me, 'Férias marcadas', `${LEAVE_TYPES[type]}${partial ? ` (${partial}h por dia)` : ''} · ${describeDates(dates)}`);
     });
@@ -493,6 +536,6 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     listHolidays: (year) => { checkDate(`${year}-01-01`); return [...holidays(`${year}-01-01`, `${year}-12-31`)].map(([date, name]) => ({ date, name })); },
     addHoliday, removeHoliday, listPeople, savePerson,
     myLeave: (me, year) => { checkDate(`${year}-01-01`); return myLeave(me, year); },
-    bookLeave, cancelLeave, myOffice, saveSchedule, saveWeek, calendar, home, monitor, auditLog, audit,
+    setCarryover, bookLeave, cancelLeave, myOffice, saveSchedule, saveWeek, calendar, home, monitor, auditLog, audit,
   };
 }

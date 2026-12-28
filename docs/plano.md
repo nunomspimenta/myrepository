@@ -41,7 +41,9 @@ As linhas marcadas com ◆ são interpretações do pedido original e devem ser 
 | --- | --- |
 | Saldos anuais | 25 dias de férias, 1 dia de tolerância e 14h de Motivos Particulares (1 dia = 7h) |
 | Antiguidade ◆ | 2 dias, utilizáveis a partir do dia em que a pessoa completa 5 anos de casa. A gestão pode dar ou retirar o direito a cada pessoa |
-| Transição de saldo ◆ | Cada ano civil é independente: os dias por gozar não passam para o ano seguinte |
+| Transição de saldo | Os dias de férias base por gozar podem ser usados até 30 de abril do ano seguinte e são os primeiros a ser gastos. Depois expiram. O mês limite é ajustável nas regras |
+| Transição de outros dias ◆ | A tolerância, os Motivos Particulares e a antiguidade não transitam |
+| Transição no primeiro ano | Sem o ano anterior registado, a aplicação não calcula: mostra "Por confirmar" e a gestão indica os dias de cada pessoa |
 | Ano de admissão ◆ | Não há cálculo proporcional: a pessoa recebe o saldo completo |
 | Cobertura ◆ | Abaixo de 60% ou de 50% há um aviso, mas a marcação não é impedida |
 | Percentagens | Calculadas sobre as pessoas ativas no departamento nesse dia |
@@ -68,6 +70,7 @@ As linhas marcadas com ◆ são interpretações do pedido original e devem ser 
 | `schedules` | Dias habituais de cada pessoa, com a data de início |
 | `office_weeks` | Registo semanal: dias no escritório e justificação |
 | `holidays`, `holiday_years` | Feriados e anos já preenchidos com os feriados nacionais |
+| `carryovers` | Dias transitados indicados pela gestão, por pessoa e ano |
 | `settings` | Regras ajustáveis |
 | `audit` | Histórico de alterações |
 | `invites`, `sessions` | Ligações de acesso e sessões (guarda-se apenas o hash) |

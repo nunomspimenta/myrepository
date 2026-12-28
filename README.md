@@ -26,6 +26,9 @@ Os dados são fictícios e ficam em `data/demo.db`; apague esse ficheiro para re
 3. Em **Gestão › Pessoas**, adicione a equipa e envie a cada pessoa a sua ligação de acesso.
 4. Em **Gestão › Feriados**, acrescente o feriado municipal e outros dias em que não se trabalha.
 
+5. Em **Gestão › Cobertura**, na tabela de saldos, indique os dias de férias que cada pessoa traz do ano anterior.
+   Nos anos seguintes o valor é calculado automaticamente.
+
 Se perder o acesso à gestão, repita o passo 1 com o mesmo email para obter uma nova ligação.
 
 ### Configuração

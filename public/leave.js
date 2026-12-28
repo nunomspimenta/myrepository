@@ -1,4 +1,4 @@
-import { h, api, act, toast, MONTHS, addDays, eachDay, weekday, monthStart, monthEnd, fmtFull, fmtShort, fmtDay, num, plural, stepper, pageHead, field, LEVEL_TEXT } from './ui.js';
+import { h, api, act, toast, MONTHS, addDays, eachDay, weekday, monthStart, monthEnd, fmtFull, fmtShort, fmtDay, num, plural, carryText, stepper, pageHead, field, LEVEL_TEXT } from './ui.js';
 import { levelLegend } from './calendar.js';
 
 const view = { year: null, from: null, to: null, type: 'vacation', hours: null };
@@ -43,7 +43,7 @@ export async function leavePage({ me, query, refresh }) {
       update();
     } });
     const type = h('select', { onchange: (e) => { view.type = e.target.value; view.hours = null; update(); } },
-      mine.balances.filter((b) => b.total || b.used).map((b) => h('option', { value: b.type, selected: b.type === view.type }, `${b.label} (${num(Math.max(0, b.left))}${b.unit === 'h' ? 'h' : ''} por marcar)`)));
+      mine.balances.filter((b) => b.total || b.used).map((b) => h('option', { value: b.type, selected: b.type === view.type }, `${b.label} (${num(Math.max(0, b.left))}${b.unit === 'h' ? 'h' : ''} por marcar${b.carry?.left && b.carry.until >= me.today ? ` + ${b.carry.left} de ${y - 1}` : ''})`)));
 
     // Efeito desta marcação na cobertura da equipa
     const r = cal.rules;
@@ -113,6 +113,7 @@ export async function leavePage({ me, query, refresh }) {
       b.total || b.used ? [
         h('p', { class: 'figure' }, num(b.left), b.unit === 'h' && 'h', h('small', null, 'por marcar')),
         h('p', { class: 'muted small' }, `Marcado: ${num(b.used)} de ${amount(b.total, b.unit)}`),
+        b.type === 'vacation' && carryText(b.carry, y, me.today) && h('p', { class: 'small' }, carryText(b.carry, y, me.today)),
         b.type === 'seniority' && b.eligibleFrom > `${y}-01-01` && h('p', { class: 'muted small' }, `Disponíveis a partir de ${fmtFull(b.eligibleFrom)}`),
       ] : h('p', { class: 'muted small' }, b.eligibleFrom ? `Disponíveis a partir de ${fmtFull(b.eligibleFrom)}.` : 'Não aplicável.')))),
     h('div', { class: 'legend' }, levelLegend(cal.rules)),

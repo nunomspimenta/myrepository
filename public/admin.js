@@ -20,10 +20,35 @@ export async function adminPage(ctx) {
   ];
 }
 
-async function coverage({ me }, y) {
+function carryDialog(p, year, refresh) {
+  const c = p.balances[0].carry;
+  const days = h('input', { type: 'number', min: 0, max: 60, step: 1, value: c.manual ? c.total : '' });
+  const save = h('button', { class: 'primary' }, 'Guardar');
+  const dialog = h('dialog', { onclose: () => dialog.remove() }, h('form', { onsubmit: (e) => {
+    e.preventDefault();
+    act(save, async () => {
+      await api('/admin/carryover', { id: p.id, year, days: days.value === '' ? null : Number(days.value) });
+      dialog.close();
+      toast('Dias transitados guardados.');
+      refresh();
+    });
+  } }, h('h2', null, `${p.name}: férias de ${year - 1} por gozar`),
+  field('Dias que transitam', days, `Podem ser usados até ${fmtFull(c.until)}. Deixe vazio para a aplicação calcular, quando tiver o ano anterior completo.`),
+  h('div', { class: 'actions' }, save, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancelar'))));
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+async function coverage({ me, refresh }, y) {
   const m = await api(`/admin/monitor?year=${y}`);
   const r = me.rules;
   const left = (p, t) => { const b = p.balances.find((x) => x.type === t); return b.total || b.used ? `${num(b.used)} / ${num(b.total)}${b.unit === 'h' ? 'h' : ''}` : '–'; };
+  const carryCell = (p) => {
+    const c = p.balances[0].carry;
+    if (!c) return '–';
+    const text = c.confirmed ? `${c.used} / ${c.total}` : 'Por confirmar';
+    return h('button', { type: 'button', class: 'link', 'aria-label': `${p.name}, dias de ${y - 1}: ${text}. Alterar`, onclick: () => carryDialog(p, y, refresh) }, text);
+  };
   return [
     h('section', { class: 'card' }, h('h2', null, `Semanas com menos de ${num(r.warnPct)}% a trabalhar`),
       table(['Semana', 'Mínimo a trabalhar', 'Dias'], m.problemWeeks.map((w) => h('tr', null,
@@ -33,8 +58,8 @@ async function coverage({ me }, y) {
     h('section', { class: 'card' }, h('h2', null, 'Férias por mês'),
       table(['Mês', 'Dias de ausência', '', 'Mínimo a trabalhar', 'Dias de atenção', 'Dias críticos'], m.months.map((x) => h('tr', null, h('td', null, MONTHS[x.month - 1]), h('td', { class: 'n' }, String(x.absences)),
         h('td', { class: 'wide' }, bar((x.absences / Math.max(1, ...m.months.map((z) => z.absences))) * 100)), h('td', { class: 'n' }, `${num(x.lowest)}%`), h('td', { class: 'n' }, String(x.warn)), h('td', { class: 'n' }, String(x.critical)))))),
-    h('section', { class: 'card' }, h('h2', null, `Saldos de ${y}`), h('p', { class: 'muted' }, 'Marcado / total de cada pessoa.'),
-      table(['Pessoa', 'Férias', 'Tolerância', 'Motivos Particulares', 'Antiguidade', 'Férias por marcar'], m.people.map((p) => h('tr', null, h('td', null, p.name),
+    h('section', { class: 'card' }, h('h2', null, `Saldos de ${y}`), h('p', { class: 'muted' }, `Marcado / total de cada pessoa. Escolha o valor na coluna "De ${y - 1}" para indicar os dias que transitaram.`),
+      table(['Pessoa', `De ${y - 1}`, 'Férias', 'Tolerância', 'Motivos Particulares', 'Antiguidade', 'Férias por marcar'], m.people.map((p) => h('tr', null, h('td', null, p.name), h('td', { class: 'n' }, carryCell(p)),
         ['vacation', 'tolerance', 'personal', 'seniority'].map((t) => h('td', { class: 'n' }, left(p, t))), h('td', { class: 'n' }, num(p.balances[0].left)))))),
   ];
 }
@@ -118,6 +143,7 @@ async function holidays({ refresh }, y) {
 const RULES = [
   ['vacationDays', 'Dias de férias base', 'por ano'], ['toleranceDays', 'Dias de tolerância', 'por ano'], ['personalHours', 'Horas de Motivos Particulares', 'por ano'], ['hoursPerDay', 'Horas de um dia completo', ''],
   ['seniorityYears', 'Anos de casa para a antiguidade', ''], ['seniorityDays', 'Dias adicionais de antiguidade', 'por ano'],
+  ['carryoverMonth', 'Mês limite para usar férias do ano anterior', '4 = até ao fim de abril; 0 = não transitam.'],
   ['warnPct', 'Limite de atenção (%)', 'Assinala os dias com menos pessoas a trabalhar do que isto.'], ['criticalPct', 'Limite crítico (%)', 'Mínimo de pessoas a trabalhar em qualquer altura.'], ['minOfficeDays', 'Mínimo de dias habituais no escritório', 'por semana'],
 ];
 async function rules({ me }) {

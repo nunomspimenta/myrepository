@@ -52,6 +52,7 @@ export function createApp(db, options = {}) {
       hub.audit(me, 'Ligação de acesso criada', p.name);
       return withInvite(p.id);
     }],
+    ['POST', '/api/admin/carryover', 'manager', ({ me, body }) => hub.setCarryover(me, body)],
     ['GET', '/api/admin/holidays', 'manager', ({ query }) => hub.listHolidays(Number(query.get('year')))],
     ['POST', '/api/admin/holidays', 'manager', ({ me, body }) => hub.addHoliday(me, body)],
     ['POST', '/api/admin/holidays/remove', 'manager', ({ me, body }) => hub.removeHoliday(me, body.date)],

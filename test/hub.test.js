@@ -149,3 +149,43 @@ test('monitorização identifica semanas problemáticas e registos em falta', ()
   assert.equal(m.months[6].critical, 5);
   assert.equal(m.people[0].overdue, 4);
 });
+
+const workdays = (hub, from, n) => {
+  const hol = new Set(hub.listHolidays(Number(from.slice(0, 4))).map((h) => h.date));
+  return eachDay(from, `${from.slice(0, 4)}-12-31`).filter((d) => !isWeekend(d) && !hol.has(d)).slice(0, n);
+};
+
+test('férias por gozar transitam até 30 de abril e são gastas primeiro', () => {
+  const { hub, people: [, p], clock } = setup();
+  hub.bookLeave(p, { dates: workdays(hub, '2027-07-01', 20), type: 'vacation' });
+  clock.now = '2028-01-10';
+  const b = () => balance(hub, p, 'vacation', 2028);
+  assert.deepEqual([b().carry.total, b().carry.until, b().left], [5, '2028-04-30', 25]);
+  hub.bookLeave(p, { dates: workdays(hub, '2028-02-01', 3), type: 'vacation' });
+  assert.deepEqual([b().carry.left, b().left], [2, 25]);
+  // depois de abril os dias transitados já não contam
+  assert.throws(() => hub.bookLeave(p, { dates: workdays(hub, '2028-05-02', 26), type: 'vacation' }), /só podem ser usados até 30\/04\/2028/);
+  hub.bookLeave(p, { dates: workdays(hub, '2028-05-02', 25), type: 'vacation' });
+  assert.deepEqual([b().carry.left, b().left], [2, 0]);
+  // os 2 que expiraram não passam para 2029
+  assert.equal(balance(hub, p, 'vacation', 2029).carry.total, 0);
+});
+
+test('não se pode usar o mesmo dia nos dois anos', () => {
+  const { hub, people: [, p] } = setup();
+  hub.bookLeave(p, { dates: workdays(hub, '2028-01-03', 30), type: 'vacation' });
+  hub.bookLeave(p, { dates: workdays(hub, '2027-07-01', 20), type: 'vacation' });
+  assert.throws(() => hub.bookLeave(p, { dates: ['2027-09-01'], type: 'vacation' }), /início de 2028/);
+  assert.equal(balance(hub, p, 'vacation').used, 20);
+});
+
+test('sem histórico, os dias transitados são indicados pela gestão', () => {
+  const { hub, people: [m, p] } = setup();
+  const carry = () => balance(hub, p, 'vacation').carry;
+  assert.deepEqual([carry().confirmed, carry().total], [false, 0]);
+  hub.setCarryover(m, { id: p.id, year: 2027, days: 4 });
+  assert.deepEqual([carry().confirmed, carry().total], [true, 4]);
+  assert.throws(() => hub.setCarryover(m, { id: p.id, year: 2027, days: -1 }), /entre 0 e 60/);
+  hub.saveRules(m, { carryoverMonth: 0 });
+  assert.equal(carry(), null);
+});

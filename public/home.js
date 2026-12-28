@@ -1,9 +1,10 @@
-import { h, api, fmtLong, fmtFull, fmtDay, nameList, num, plural, addDays, dayNames } from './ui.js';
+import { h, api, fmtLong, fmtFull, fmtDay, nameList, num, plural, carryText, addDays, dayNames } from './ui.js';
 
 export async function homePage({ me, apps }) {
   const d = await api('/home');
   const off = d.day.weekend || d.day.holiday;
   const vacation = d.balances.find((b) => b.type === 'vacation');
+  const carry = carryText(vacation.carry, Number(d.today.slice(0, 4)), d.today);
   const tasks = [];
   if (!d.hasSchedule) tasks.push(['Defina os seus dias habituais de escritório', '#/escritorio']);
   for (const w of d.overdue) {
@@ -23,6 +24,7 @@ export async function homePage({ me, apps }) {
           nameList(d.office, 'Ninguém prevê ir ao escritório.')]),
       h('div', { class: 'card' }, h('h2', null, 'As minhas férias'),
         h('p', { class: 'figure' }, num(vacation.left), h('small', null, `de ${plural(vacation.total, 'dia', 'dias')} por marcar em ${d.today.slice(0, 4)}`)),
+        carry && h('p', null, carry),
         h('p', { class: 'muted' }, d.nextLeave ? `Próxima ausência: ${fmtFull(d.nextLeave)}` : 'Não tem ausências marcadas.'),
         d.hasSchedule && h('p', { class: 'muted' }, `Escritório esta semana: ${dayNames(d.week.office)}`))),
     h('h2', { class: 'section' }, 'Aplicações'),

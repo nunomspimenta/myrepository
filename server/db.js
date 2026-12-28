@@ -50,6 +50,13 @@ CREATE TABLE IF NOT EXISTS office_weeks (
 );
 CREATE TABLE IF NOT EXISTS holidays (date TEXT PRIMARY KEY, name TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS holiday_years (year INTEGER PRIMARY KEY);
+-- Dias transitados indicados pela gestão; sem linha, o valor é calculado a partir do ano anterior
+CREATE TABLE IF NOT EXISTS carryovers (
+  person_id INTEGER NOT NULL REFERENCES people(id),
+  year INTEGER NOT NULL,
+  days INTEGER NOT NULL,
+  PRIMARY KEY (person_id, year)
+);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY,

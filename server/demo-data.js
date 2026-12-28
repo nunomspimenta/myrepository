@@ -1,4 +1,5 @@
 // Equipa fictícia para experimentar a aplicação numa base de dados vazia.
+import { createBudget } from './budget.js';
 import { addDays, eachDay, isWeekend, weekStart, yearOf } from './dates.js';
 
 export function seedDemo(db, hub, hash = null) {
@@ -37,4 +38,27 @@ export function seedDemo(db, hub, hash = null) {
       hub.saveWeek(p, week, swap ? { dates: expected.slice(1), justification: 'Reunião com fornecedor fora do escritório' } : { dates: expected });
     }
   });
+  seedBudget(db, hub, people.map(({ p }) => p.id), yearOf(today));
+}
+
+function seedBudget(db, hub, ids, year) {
+  const b = createBudget(db, hub);
+  ['manager', 'project', 'project', 'lead', 'none', 'manager', 'none', 'none'].forEach((role, i) => db.prepare('UPDATE people SET budget_role = ? WHERE id = ?').run(role, ids[i]));
+  const [ana, bruno, carla] = ids.map((id) => hub.person(id));
+  const line = Object.fromEntries([['digital', 'Publicidade Digital', 'Campanhas digitais e redes sociais', 50000], ['events', 'Eventos', 'Organização e produção de eventos', 80000],
+    ['print', 'Produção Gráfica', 'Materiais gráficos e impressão', 30000], ['pr', 'Relações Públicas', 'PR e assessoria de imprensa', 40000],
+    ['content', 'Marketing de Conteúdos', 'Produção de conteúdos e copywriting', 25000], ['extra', 'Extra Budget', 'Custos aprovados pela Comissão Executiva', 0]]
+    .map(([key, name, description, amount]) => [key, b.saveLine(ana, { year, name, description, amount, extra: key === 'extra' }).id]));
+  const summer = b.saveActivity(ana, { code: 'ACT-001', name: 'Campanha Verão', department: 'Branding' }).id;
+  const launch = b.saveActivity(ana, { code: 'ACT-002', name: 'Lançamento Produto X', department: 'Comunicação' }).id;
+  const agency = b.saveSupplier(ana, { name: 'Agência Criativa (exemplo)' }).id, media = b.saveSupplier(ana, { name: 'Media House (exemplo)' }).id, printer = b.saveSupplier(ana, { name: 'Gráfica (exemplo)' }).id;
+  const ci1 = b.saveCi(ana, { code: `${year}-001-BC`, description: 'Campanha Verão, budget global', total: 45000, approvedOn: `${year}-01-15`, lines: [{ lineId: line.digital, amount: 25000 }, { lineId: line.events, amount: 20000 }] }).id;
+  const ci2 = b.saveCi(ana, { code: `${year}-002-BC`, description: 'Lançamento Produto X', total: 38000, approvedOn: `${year}-03-02`, lines: [{ lineId: line.events, amount: 18000 }, { lineId: line.pr, amount: 20000 }] }).id;
+  const p1 = b.saveProject(bruno, { name: 'Campanha Verão Digital', description: 'Componente digital da campanha de verão', activityId: summer, ciId: ci1 }).id;
+  const p2 = b.saveProject(carla, { name: 'Evento de lançamento', description: 'Evento de apresentação do Produto X', activityId: launch, ciId: ci2 }).id;
+  [[bruno, '00101', 'Criação de assets digitais para a campanha', 12300, '02-10', line.digital, ci1, p1, agency], [bruno, '00215', 'Espaço publicitário digital, 1.º trimestre', 6150, '03-05', line.digital, ci1, p1, media],
+    [carla, '00302', 'Aluguer de espaço e produção do evento', 16850.5, '04-12', line.events, ci2, p2, agency], [carla, '00340', 'Assessoria de imprensa do lançamento', 9840, '04-28', line.pr, ci2, p2, media],
+    [ana, '00388', 'Impressão de materiais institucionais', 25830, '05-19', line.print, null, null, printer], [ana, '00417', 'Copywriting para o site', 26100, '06-08', line.content, null, null, agency],
+    [ana, '00450', 'Estudo de mercado extraordinário', 7380, '09-14', line.extra, null, null, media]]
+    .forEach(([who, n, description, amount, date, lineId, ciId, projectId, supplierId]) => b.saveOrder(who, { number: `OC-${year}-${n}`, description, amount, vatRate: 0.23, date: `${year}-${date}`, lineId, ciId, projectId, supplierId }));
 }

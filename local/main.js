@@ -2,13 +2,14 @@
 import { start } from '../public/app.js';
 import { h, act, toast, useLocal, field } from '../public/ui.js';
 import { createHub, AppError } from '../server/hub.js';
-import { hubRoutes } from '../server/routes.js';
+import { createBudget } from '../server/budget.js';
+import { hubRoutes, budgetRoutes, checkAccess } from '../server/routes.js';
 import { seedDemo } from '../server/demo-data.js';
 import { openLocalDb } from './sqlite.js';
 
 const store = await openLocalDb();
 const hub = createHub(store.db);
-const routes = new Map(hubRoutes(hub).map(([m, p, access, fn]) => [`${m} ${p}`, { access, fn }]));
+const routes = new Map([...hubRoutes(hub), ...budgetRoutes(createBudget(store.db, hub))].map(([m, p, access, fn]) => [`${m} ${p}`, { access, fn }]));
 const PERSON = 'hub-pessoa';
 
 useLocal(async (path, body) => {
@@ -20,7 +21,7 @@ useLocal(async (path, body) => {
   if (!me || !hub.isActive(me)) throw Object.assign(new Error('Escolha quem vai usar a aplicação.'), { status: 401 });
   const route = routes.get(`${body === undefined ? 'GET' : 'POST'} ${url.pathname}`);
   if (!route) throw new Error('Não encontrado.');
-  if (route.access === 'manager' && me.role !== 'manager') throw new Error('Esta área é reservada à gestão.');
+  checkAccess(route.access, me);
   let result;
   try { result = route.fn({ me, body, query: url.searchParams }); } catch (e) {
     if (e instanceof AppError) throw e;

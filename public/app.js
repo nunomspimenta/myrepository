@@ -1,33 +1,51 @@
 import { h, api, toast, act, field } from './ui.js';
-import { homePage } from './home.js';
+import { homePage, todayPage } from './home.js';
 import { calendarPage } from './calendar.js';
 import { leavePage } from './leave.js';
 import { officePage } from './office.js';
-import { adminPage } from './admin.js';
+import { adminPage, hubAdminPage } from './admin.js';
+import { budgetPages } from './budget.js';
 import { profilePage } from './profile.js';
 
-// As aplicações do hub. Para acrescentar uma, basta criar a página e juntá-la a esta lista.
-export const APPS = [
-  { path: 'calendario', name: 'Calendário da equipa', short: 'Calendário', text: 'Quem está de férias e no escritório em cada dia.', page: calendarPage },
-  { path: 'ferias', name: 'As minhas férias', short: 'Férias', text: 'Marcar, alterar e ver o saldo.', page: leavePage },
-  { path: 'escritorio', name: 'As minhas idas ao escritório', short: 'Escritório', text: 'Registar a semana e definir os dias habituais.', page: officePage },
-  { path: 'gestao', name: 'Gestão do departamento', short: 'Gestão', text: 'Cobertura, pessoas, feriados e regras.', page: adminPage, manager: true },
+// As aplicações do hub, cada uma com as suas páginas. Para acrescentar uma, basta juntá-la a esta lista.
+const APPS = [
+  {
+    id: 'equipa', name: 'Férias e escritório', text: 'Marcar férias, registar as idas ao escritório e ver a ocupação da equipa.',
+    pages: [
+      { path: 'hoje', name: 'Hoje', page: todayPage },
+      { path: 'calendario', name: 'Calendário', page: calendarPage },
+      { path: 'ferias', name: 'As minhas férias', page: leavePage },
+      { path: 'escritorio', name: 'As minhas idas ao escritório', page: officePage },
+      { path: 'gestao', name: 'Gestão', page: adminPage, allowed: (p) => p.role === 'manager' },
+    ],
+  },
+  {
+    id: 'budget', name: 'Gestão de budget', text: 'Acompanhar o orçamento, as CIs, os projetos e as ordens de compra.',
+    allowed: (p) => p.budgetRole !== 'none', pages: budgetPages,
+  },
 ];
+// Páginas comuns a todas as aplicações
+const COMMON = [
+  { path: 'perfil', name: 'O meu perfil', page: profilePage },
+  { path: 'administracao', name: 'Pessoas e acessos', page: hubAdminPage, allowed: (p) => p.role === 'manager' },
+];
+const allowed = (x) => !x.allowed || x.allowed(me);
+const appsFor = () => APPS.filter(allowed).map((a) => ({ ...a, pages: a.pages.filter(allowed) }));
 
 const root = document.getElementById('app');
-const PROFILE = { path: 'perfil', name: 'O meu perfil', page: profilePage };
 let me = null;
 let local = null; // só na versão local: { entry() } devolve o ecrã para escolher a pessoa
 let renderId = 0;
 
-function shell(active, content) {
-  const link = (path, text) => h('a', { href: `#/${path}`, 'aria-current': active === path ? 'page' : null }, text);
-  root.replaceChildren(
+function shell(app, page, content) {
+  root.replaceChildren(...[
     h('header', { class: 'top' },
-      h('a', { class: 'brand', href: '#/' }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Hub do Departamento'),
-      h('nav', { 'aria-label': 'Principal' }, link('', 'Início'), APPS.filter((a) => !a.manager || me.role === 'manager').map((a) => link(a.path, a.short))),
-      h('div', { class: 'who' }, h('a', { href: '#/perfil', title: 'O meu perfil', 'aria-current': active === 'perfil' ? 'page' : null }, me.name), h('button', { type: 'button', class: 'link', onclick: (e) => act(e.target, async () => { await api('/logout', {}); me = null; location.hash = '#/'; render(); }) }, local ? 'Mudar de pessoa' : 'Sair'))),
-    h('main', null, content));
+      h('a', { class: 'brand', href: '#/', title: 'Voltar à página inicial' }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Hub do Departamento'),
+      app && h('strong', { class: 'app-name' }, app.name),
+      h('div', { class: 'who' }, h('a', { href: '#/perfil', title: 'O meu perfil', 'aria-current': page?.path === 'perfil' ? 'page' : null }, me.name), h('button', { type: 'button', class: 'link', onclick: (e) => act(e.target, async () => { await api('/logout', {}); me = null; location.hash = '#/'; render(); }) }, local ? 'Mudar de pessoa' : 'Sair'))),
+    app && h('nav', { 'aria-label': app.name }, h('a', { href: '#/' }, '‹ Aplicações'), app.pages.map((p) => h('a', { href: `#/${p.path}`, 'aria-current': p === page ? 'page' : null }, p.name))),
+    h('main', null, content),
+  ].filter(Boolean));
 }
 
 function authCard(title, text, form) {
@@ -65,19 +83,25 @@ async function render() {
   const [name, ...rest] = path.split('/');
   if (name === 'convite' && !local) return invitePage(rest[0]);
   if (!me) return local ? authCard('Hub do Departamento', 'Versão local: os dados ficam guardados apenas neste browser.', await local.entry()) : loginPage();
-  const app = [...APPS, PROFILE].find((a) => a.path === name && (!a.manager || me.role === 'manager'));
+  const apps = appsFor();
+  const find = (list) => list.find((p) => p.path === `${name}/${rest[0]}`) ?? list.find((p) => p.path === name);
+  const app = apps.find((a) => find(a.pages));
+  const page = find(app?.pages ?? COMMON.filter(allowed));
+  const params = page?.path.includes('/') ? rest.slice(1) : rest;
   try {
-    const content = await (app?.page ?? homePage)({ me, rest, query: new URLSearchParams(query), refresh: render, apps: APPS.filter((a) => !a.manager || me.role === 'manager') });
+    const content = await (page?.page ?? homePage)({ me, rest: params, query: new URLSearchParams(query), refresh: render, apps });
     if (id !== renderId) return; // entretanto o utilizador mudou de página
-    const samePage = document.querySelector('main')?.dataset.page === name;
+    const key = page?.path ?? '';
+    const samePage = document.querySelector('main')?.dataset.page === key;
     const y = window.scrollY;
-    shell(app?.path ?? '', content);
-    document.querySelector('main').dataset.page = name;
-    document.title = app ? `${app.name} · Hub do Departamento` : 'Hub do Departamento';
+    shell(app, page, content);
+    document.querySelector('main').dataset.page = key;
+    document.title = page ? `${page.name} · ${app?.name ?? 'Hub do Departamento'}` : 'Hub do Departamento';
     window.scrollTo(0, samePage ? y : 0);
   } catch (e) {
     if (id !== renderId || !me) return;
-    shell(name, h('div', { class: 'card' }, h('h1', null, 'Não foi possível abrir esta página'), h('p', null, e.message), h('button', { type: 'button', onclick: render }, 'Tentar novamente')));
+    console.error(e);
+    shell(app, page, h('div', { class: 'card' }, h('h1', null, 'Não foi possível abrir esta página'), h('p', null, e.message), h('button', { type: 'button', onclick: render }, 'Tentar novamente')));
   }
 }
 

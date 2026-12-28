@@ -1,9 +1,8 @@
-import { h, api, act, toast, field, pageHead, segmented, stepper, MONTHS, WEEKDAYS, addDays, weekday, fmtFull, fmtDay, fmtShort, fmtStamp, num, dayNames, plural } from './ui.js';
+import { h, api, act, toast, field, pageHead, segmented, stepper, MONTHS, WEEKDAYS, addDays, weekday, fmtFull, fmtDay, fmtShort, fmtStamp, num, dayNames, plural, table, bar } from './ui.js';
 
-const TABS = [['cobertura', 'Cobertura'], ['escritorio', 'Escritório'], ['pessoas', 'Pessoas'], ['feriados', 'Feriados'], ['regras', 'Regras'], ['historico', 'Histórico']];
+const TABS = [['cobertura', 'Cobertura'], ['escritorio', 'Escritório'], ['feriados', 'Feriados'], ['regras', 'Regras']];
+const BUDGET_ROLES = { none: 'Sem acesso', project: 'Gestor de projeto', lead: 'Team leader', manager: 'Manager' };
 const view = { year: null };
-const table = (heads, rows, empty) => (rows.length ? h('div', { class: 'scroll' }, h('table', { class: 'data' }, h('thead', null, h('tr', null, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', null, rows))) : h('p', { class: 'muted' }, empty));
-const bar = (value) => h('span', { class: 'bar' }, h('i', { vars: { '--w': `${Math.min(100, value)}%` } }));
 
 export async function adminPage(ctx) {
   const tab = TABS.some(([k]) => k === ctx.rest[0]) ? ctx.rest[0] : 'cobertura';
@@ -12,9 +11,9 @@ export async function adminPage(ctx) {
   const y = view.year;
   const go = (n) => (n >= thisYear - 1 && n <= thisYear + 2 ? () => { view.year = n; ctx.refresh(); } : null);
   const years = stepper(String(y), go(y - 1), go(y + 1));
-  const body = await { cobertura: coverage, escritorio: office, pessoas: people, feriados: holidays, regras: rules, historico: history }[tab](ctx, y);
+  const body = await { cobertura: coverage, escritorio: office, feriados: holidays, regras: rules }[tab](ctx, y);
   return [
-    pageHead('Gestão do departamento', null, ['cobertura', 'feriados'].includes(tab) && years),
+    pageHead('Gestão de férias e escritório', null, ['cobertura', 'feriados'].includes(tab) && years),
     segmented('Secções da gestão', TABS, tab, (k) => { location.hash = `#/gestao/${k}`; }),
     body,
   ];
@@ -37,6 +36,15 @@ function carryDialog(p, year, refresh) {
   h('div', { class: 'actions' }, save, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancelar'))));
   document.body.append(dialog);
   dialog.showModal();
+}
+
+export async function hubAdminPage(ctx) {
+  const tab = ctx.rest[0] === 'historico' ? 'historico' : 'pessoas';
+  return [
+    pageHead('Pessoas e acessos', 'As contas servem para todas as aplicações do hub.'),
+    segmented('Secções', [['pessoas', 'Pessoas'], ['historico', 'Histórico']], tab, (k) => { location.hash = `#/administracao/${k}`; }),
+    await (tab === 'historico' ? history : people)(ctx),
+  ];
 }
 
 async function coverage({ me, refresh }, y) {
@@ -97,6 +105,7 @@ function personDialog(p, refresh, local) {
     name: h('input', { required: true, maxlength: 100, value: p?.name ?? '' }),
     email: h('input', { type: 'email', required: true, value: p?.email ?? '' }),
     role: h('select', null, h('option', { value: 'member' }, 'Equipa'), h('option', { value: 'manager', selected: p?.role === 'manager' }, 'Gestão')),
+    budgetRole: h('select', null, Object.entries(BUDGET_ROLES).map(([v, t]) => h('option', { value: v, selected: v === (p?.budgetRole ?? 'none') }, t))),
     startDate: h('input', { type: 'date', required: true, value: p?.startDate ?? '' }),
     endDate: h('input', { type: 'date', value: p?.endDate ?? '' }),
     seniority: h('select', null, [['', 'Automático, pela data de admissão'], ['1', 'Tem direito'], ['0', 'Não tem direito']].map(([v, t]) => h('option', { value: v, selected: v === String(p?.seniorityOverride ?? '') }, t))),
@@ -105,13 +114,13 @@ function personDialog(p, refresh, local) {
   const dialog = h('dialog', { onclose: () => dialog.remove() }, h('form', { onsubmit: (e) => {
     e.preventDefault();
     act(save, async () => {
-      const body = { name: f.name.value, email: f.email.value, role: f.role.value, startDate: f.startDate.value, endDate: f.endDate.value || null, seniorityOverride: f.seniority.value === '' ? null : Number(f.seniority.value) };
+      const body = { name: f.name.value, email: f.email.value, role: f.role.value, budgetRole: f.budgetRole.value, startDate: f.startDate.value, endDate: f.endDate.value || null, seniorityOverride: f.seniority.value === '' ? null : Number(f.seniority.value) };
       const res = await api(p ? '/admin/people/update' : '/admin/people', p ? { id: p.id, ...body } : body);
       dialog.close();
       refresh();
       if (p || local) toast('Dados guardados.'); else inviteDialog(body.name, res.invite);
     });
-  } }, h('h2', null, p ? p.name : 'Adicionar pessoa'), field('Nome', f.name), field('Email', f.email), field('Perfil', f.role, 'A gestão vê a monitorização e altera pessoas, feriados e regras.'),
+  } }, h('h2', null, p ? p.name : 'Adicionar pessoa'), field('Nome', f.name), field('Email', f.email), field('Férias e escritório', f.role, 'A gestão vê a monitorização e altera pessoas, feriados e regras.'), field('Gestão de budget', f.budgetRole, 'Os gestores de projeto veem apenas os seus projetos. Só o manager altera rubricas, atividades e fornecedores.'),
   h('div', { class: 'pair' }, field('Data de admissão', f.startDate), field('Data de saída', f.endDate, 'Último dia. Depois perde o acesso.')), field('Dias de antiguidade', f.seniority),
   h('div', { class: 'actions' }, save, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancelar'))));
   document.body.append(dialog);
@@ -121,7 +130,7 @@ function personDialog(p, refresh, local) {
 async function people({ me, refresh }) {
   const list = await api('/admin/people');
   return h('section', { class: 'card' }, h('div', { class: 'row' }, h('h2', null, `${plural(list.filter((p) => p.active).length, 'pessoa ativa', 'pessoas ativas')}`), h('button', { type: 'button', class: 'primary', onclick: () => personDialog(null, refresh, me.local) }, 'Adicionar pessoa')),
-    table(['Nome', 'Email', 'Perfil', 'Admissão', 'Acesso', ''], list.map((p) => h('tr', { class: p.active ? null : 'faded' }, h('td', null, p.name), h('td', null, p.email), h('td', null, p.role === 'manager' ? 'Gestão' : 'Equipa'), h('td', null, fmtFull(p.startDate)),
+    table(['Nome', 'Email', 'Férias e escritório', 'Budget', 'Admissão', 'Acesso', ''], list.map((p) => h('tr', { class: p.active ? null : 'faded' }, h('td', null, p.name), h('td', null, p.email), h('td', null, p.role === 'manager' ? 'Gestão' : 'Equipa'), h('td', null, BUDGET_ROLES[p.budgetRole]), h('td', null, fmtFull(p.startDate)),
       h('td', null, p.active ? (me.local || p.hasAccess ? 'Ativo' : 'Por ativar') : p.endDate ? `Saiu a ${fmtFull(p.endDate)}` : 'Ainda não entrou'),
       h('td', { class: 'actions' }, h('button', { type: 'button', onclick: () => personDialog(p, refresh, me.local) }, 'Editar'), p.active && !me.local && h('button', { type: 'button', onclick: (e) => act(e.target, async () => inviteDialog(p.name, (await api('/admin/people/invite', { id: p.id })).invite)) }, p.hasAccess ? 'Repor palavra-passe' : 'Nova ligação'))))));
 }

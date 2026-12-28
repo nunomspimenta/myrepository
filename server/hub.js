@@ -29,6 +29,7 @@ const RULE_LIMITS = {
 export const LEAVE_TYPES = {
   vacation: 'Férias', tolerance: 'Dia de tolerância', personal: 'Motivos Particulares', seniority: 'Dias de antiguidade',
 };
+export const BUDGET_ROLES = { none: 'sem acesso', project: 'gestor de projeto', lead: 'team leader', manager: 'manager' };
 const DAY_NAMES = ['', 'seg', 'ter', 'qua', 'qui', 'sex'];
 const pct = (n, total) => (total ? Math.round((n / total) * 1000) / 10 : 0);
 const fmt = (iso) => iso.split('-').reverse().join('/');
@@ -137,7 +138,7 @@ export function createHub(db, { today = todayInLisbon } = {}) {
   // ---------- Pessoas ----------
   const isActive = (p, date = today()) => p.start_date <= date && (!p.end_date || p.end_date >= date);
   const person = (id) => get('SELECT * FROM people WHERE id = ?', id) ?? fail('Pessoa não encontrada.', 404);
-  const publicPerson = (p) => ({ id: p.id, name: p.name, email: p.email, role: p.role, startDate: p.start_date });
+  const publicPerson = (p) => ({ id: p.id, name: p.name, email: p.email, role: p.role, budgetRole: p.budget_role, startDate: p.start_date });
 
   function listPeople() {
     return all('SELECT * FROM people ORDER BY name COLLATE NOCASE').map((p) => ({
@@ -152,9 +153,11 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     const { role, startDate } = input;
     const endDate = input.endDate || null;
     const override = input.seniorityOverride ?? null;
+    const budgetRole = input.budgetRole ?? (id ? person(id).budget_role : role === 'manager' ? 'manager' : 'none');
     if (!name || name.length > 100) fail('Indique o nome da pessoa.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) fail('Indique um email válido.');
     if (!['member', 'manager'].includes(role)) fail('Perfil inválido.');
+    if (!['none', 'project', 'lead', 'manager'].includes(budgetRole)) fail('Perfil de budget inválido.');
     if (!isIsoDate(startDate)) fail('Indique a data de admissão.');
     if (endDate !== null && (!isIsoDate(endDate) || endDate < startDate)) fail('A data de saída tem de ser posterior à admissão.');
     if (![null, 0, 1].includes(override)) fail('Opção de antiguidade inválida.');
@@ -162,17 +165,17 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     return tx(() => {
       if (id) {
         person(id);
-        run('UPDATE people SET name=?, email=?, role=?, start_date=?, end_date=?, seniority_override=? WHERE id=?',
-          name, email, role, startDate, endDate, override, id);
+        run('UPDATE people SET name=?, email=?, role=?, start_date=?, end_date=?, seniority_override=?, budget_role=? WHERE id=?',
+          name, email, role, startDate, endDate, override, budgetRole, id);
       } else {
-        id = Number(run('INSERT INTO people (name,email,role,start_date,end_date,seniority_override,created_on) VALUES (?,?,?,?,?,?,?)',
-          name, email, role, startDate, endDate, override, today()).lastInsertRowid);
+        id = Number(run('INSERT INTO people (name,email,role,start_date,end_date,seniority_override,budget_role,created_on) VALUES (?,?,?,?,?,?,?,?)',
+          name, email, role, startDate, endDate, override, budgetRole, today()).lastInsertRowid);
       }
       // Exige um gestor sem data de saída, para que ninguém fique sem acesso à gestão
       if (actor && !all("SELECT * FROM people WHERE role='manager' AND end_date IS NULL").some((p) => isActive(p))) {
         fail('Tem de existir pelo menos uma pessoa ativa com perfil de gestão.');
       }
-      audit(actor, actor ? 'Pessoa guardada' : 'Pessoa criada na instalação', `${name} · ${role === 'manager' ? 'Gestão' : 'Equipa'} · admissão ${fmt(startDate)}${endDate ? ` · saída ${fmt(endDate)}` : ''}`);
+      audit(actor, actor ? 'Pessoa guardada' : 'Pessoa criada na instalação', `${name} · ${role === 'manager' ? 'Gestão' : 'Equipa'} · budget: ${BUDGET_ROLES[budgetRole]} · admissão ${fmt(startDate)}${endDate ? ` · saída ${fmt(endDate)}` : ''}`);
       return id;
     });
   }
@@ -593,6 +596,6 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     listHolidays: (year) => { checkDate(`${year}-01-01`); return [...holidays(`${year}-01-01`, `${year}-12-31`)].map(([date, name]) => ({ date, name })); },
     addHoliday, removeHoliday, listPeople, savePerson,
     myLeave: (me, year) => { checkDate(`${year}-01-01`); return myLeave(me, year); },
-    profile, saveEntitlement, setCarryover, bookLeave, cancelLeave, myOffice, saveSchedule, saveWeek, calendar, home, monitor, auditLog, audit,
+    profile, saveEntitlement, setCarryover, bookLeave, cancelLeave, myOffice, saveSchedule, saveWeek, calendar, home, monitor, auditLog, audit, tx,
   };
 }

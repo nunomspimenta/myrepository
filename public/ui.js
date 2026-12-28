@@ -88,3 +88,25 @@ export const stepper = (label, prev, next) => h('div', { class: 'stepper' },
 export const segmented = (label, options, current, onpick) => h('div', { class: 'segmented', role: 'group', 'aria-label': label },
   options.map(([key, text]) => h('button', { type: 'button', 'aria-pressed': String(key === current), onclick: () => onpick(key) }, text)));
 export const nameList = (names, empty) => (names.length ? h('ul', { class: 'names' }, names.map((n) => h('li', null, n))) : h('p', { class: 'muted' }, empty));
+
+// ---------- Valores ----------
+const EUR = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR', useGrouping: 'always' });
+export const eur = (n) => EUR.format(n);
+export const fmtDate = (iso) => (iso ? iso.split('-').reverse().join('/') : '–');
+
+export const table = (heads, rows, empty, foot) => (rows.length
+  ? h('div', { class: 'scroll' }, h('table', { class: 'data' }, h('thead', null, h('tr', null, heads.map((x) => (typeof x === 'string' ? h('th', { scope: 'col' }, x) : h('th', { scope: 'col', class: 'r' }, x[0]))))), h('tbody', null, rows), foot && h('tfoot', null, foot)))
+  : h('p', { class: 'muted' }, empty));
+export const bar = (value, level = '') => h('span', { class: `bar ${level}` }, h('i', { vars: { '--w': `${Math.max(0, Math.min(100, value))}%` } }));
+
+/** Janela com um formulário. onsave só fecha a janela se não houver erro. */
+export function formDialog(title, content, onsave, { saveLabel = 'Guardar', extra } = {}) {
+  const save = h('button', { class: 'primary' }, saveLabel);
+  const dialog = h('dialog', { onclose: () => dialog.remove() }, h('form', { onsubmit: (e) => {
+    e.preventDefault();
+    act(save, async () => { await onsave(); dialog.close(); });
+  } }, h('h2', null, title), content, h('div', { class: 'actions' }, save, h('button', { type: 'button', onclick: () => dialog.close() }, 'Cancelar'))));
+  if (extra) dialog.querySelector('form > .actions:last-child').append(extra(dialog));
+  document.body.append(dialog);
+  dialog.showModal();
+}

@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { extname } from 'node:path';
 import { createHub, AppError } from './hub.js';
 import { createAuth } from './auth.js';
-import { hubRoutes } from './routes.js';
+import { createBudget } from './budget.js';
+import { hubRoutes, budgetRoutes, checkAccess } from './routes.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const HEADERS = {
@@ -38,6 +39,7 @@ export function createApp(db, options = {}) {
       return withInvite(p.id);
     }],
     ...hubRoutes(hub, withInvite),
+    ...budgetRoutes(createBudget(db, hub)),
   ];
   const table = new Map(routes.map(([m, p, access, fn]) => [`${m} ${p}`, { access, fn }]));
 
@@ -79,7 +81,7 @@ export function createApp(db, options = {}) {
       const authorize = () => {
         const me = auth.personFor(token);
         if (route.access !== 'public' && !me) throw new AppError(401, 'Inicie sessão para continuar.');
-        if (route.access === 'manager' && me.role !== 'manager') throw new AppError(403, 'Esta área é reservada à gestão.');
+        if (route.access !== 'public') checkAccess(route.access, me);
         return me;
       };
       authorize();

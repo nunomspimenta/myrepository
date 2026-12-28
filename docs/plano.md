@@ -34,7 +34,31 @@ continua a ser feita no sistema da empresa.
 - Ajustar as regras sem alterar o código
 - Consultar o histórico: quem alterou o quê, e quando
 
-## Regras e interpretações
+### Na gestão de budget, preciso de:
+
+- Ver o orçamento global do ano, o que está consumido ou cativo e o que está disponível
+- Acompanhar cada rubrica, com aviso visual a partir de 80% e de 100% de utilização
+- Registar as CIs e a sua repartição por rubrica, e ver quanto resta de cada uma
+- Criar projetos e associá-los a uma atividade, a uma pessoa responsável e a uma CI
+- Registar, corrigir e eliminar ordens de compra, e pesquisá-las por texto e período
+- Exportar para Excel o orçamento, as ordens de compra, cada CI e cada projeto
+- Configurar rubricas (ou copiá-las do ano anterior), atividades e fornecedores
+
+## Regras do budget
+
+| Tema | Regra |
+| --- | --- |
+| Consumido ou cativo | CIs alocadas à rubrica + ordens de compra sem CI. As ordens com CI já estão cobertas pela CI e não contam outra vez |
+| Extra budget | Rubrica sem valor à partida; aparece à parte e não entra nos totais |
+| Ultrapassar valores | A aplicação avisa, mas não impede |
+| Designação da CI | Formato ANO-NNN-DEPT, por exemplo 2026-001-BC; o ano da CI é o da designação |
+| Gestor de projeto | Vê o resumo, as CIs e todas as ordens de compra, mas só os seus projetos; altera as ordens que registou ou dos seus projetos |
+| Team leader | Vê e altera todos os projetos, CIs e ordens de compra, e vê o orçamento completo |
+| Manager | O mesmo, e altera rubricas, atividades e fornecedores |
+| Sem acesso | Não vê a aplicação de budget. É a predefinição para quem não é da gestão |
+| Eliminar | Uma CI ou um projeto com ordens de compra associadas não pode ser eliminado |
+
+## Regras e interpretações de férias e escritório
 
 | Tema | Regra |
 | --- | --- |
@@ -75,6 +99,9 @@ continua a ser feita no sistema da empresa.
 | `settings` | Regras ajustáveis |
 | `audit` | Histórico de alterações |
 | `invites`, `sessions` | Ligações de acesso e sessões (guarda-se apenas o hash) |
+
+Do budget (tabelas `budget_…`, valores em cêntimos): rubricas, atividades, fornecedores, CIs e a sua repartição, projetos e ordens de
+compra. As pessoas são as mesmas do hub; `people.budget_role` guarda o perfil no budget.
 
 ## Tecnologia
 

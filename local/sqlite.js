@@ -1,7 +1,7 @@
 // Base de dados SQLite dentro do browser, com a mesma interface que o servidor usa (node:sqlite).
 import initSqlJs from 'sql.js/dist/sql-wasm.js';
 import wasm from 'sql.js/dist/sql-wasm.wasm';
-import { SCHEMA } from '../server/schema.js';
+import { SCHEMA, NEEDS_BUDGET_ROLE, ADD_BUDGET_ROLE } from '../server/schema.js';
 
 const KEY = 'hub-departamento';
 const toBase64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
@@ -16,6 +16,7 @@ export async function openLocalDb() {
     try {
       next.exec('PRAGMA foreign_keys = ON;');
       next.exec(SCHEMA);
+      if (next.exec(NEEDS_BUDGET_ROLE).length) next.exec(ADD_BUDGET_ROLE);
     } catch (e) { next.close(); throw e; }
     raw?.close();
     raw = next;

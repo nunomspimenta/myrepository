@@ -1,6 +1,12 @@
 # Hub do Departamento
 
-Aplicação interna que junta, num só sítio, a marcação de férias e o registo das idas ao escritório.
+Aplicação interna que junta as ferramentas de gestão do departamento. Na página inicial escolhe-se a aplicação:
+
+- **Férias e escritório:** marcação de férias, registo das idas ao escritório e ocupação da equipa
+- **Gestão de budget:** orçamento por rubrica, CIs, projetos e ordens de compra, com exportação para Excel
+
+A conta, a lista de pessoas e o histórico são comuns. Cada pessoa tem um perfil próprio em cada aplicação.
+
 O plano completo (requisitos, regras, modelo de dados e tecnologia) está em [docs/plano.md](docs/plano.md).
 
 ## Experimentar
@@ -11,7 +17,7 @@ Precisa do Node.js 22.13 ou superior. Não há dependências para instalar.
 npm run demo
 ```
 
-Abra http://localhost:3000 e entre com `ana@exemplo.pt` (gestão) ou `bruno@exemplo.pt` (equipa), palavra-passe `demonstracao`.
+Abra http://localhost:3000 e entre com `ana@exemplo.pt` (gestão), `bruno@exemplo.pt` (equipa, gestor de projeto no budget) ou `eva@exemplo.pt` (equipa, sem acesso ao budget), palavra-passe `demonstracao`.
 Os dados são fictícios e ficam em `data/demo.db`; apague esse ficheiro para recomeçar.
 
 ## Versão local, sem instalar nada
@@ -40,11 +46,13 @@ npm run build:local
    ```
 
 2. Arranque a aplicação com `npm start`.
-3. Em **Gestão › Pessoas**, adicione a equipa e envie a cada pessoa a sua ligação de acesso.
+3. Em **Pessoas e acessos**, na página inicial, adicione a equipa, escolha o perfil de cada pessoa em cada aplicação e envie-lhe a sua ligação de acesso.
+   Por predefinição, só quem é da gestão tem acesso ao budget.
 4. Em **Gestão › Feriados**, acrescente o feriado municipal e outros dias em que não se trabalha.
 
 5. Em **Gestão › Cobertura**, na tabela de saldos, indique os dias de férias que cada pessoa traz do ano anterior.
    Nos anos seguintes o valor é calculado automaticamente.
+6. Em **Gestão de budget › Configuração**, crie as rubricas do ano, as atividades e os fornecedores.
 
 Se perder o acesso à gestão, repita o passo 1 com o mesmo email para obter uma nova ligação.
 
@@ -67,7 +75,7 @@ e faça cópias de segurança regulares do ficheiro da base de dados (com a apli
 npm test
 ```
 
-- `server/hub.js`: todas as regras de negócio
+- `server/hub.js`: regras de férias, escritório e pessoas · `server/budget.js`: regras do budget
 - `server/app.js`: rotas e permissões · `server/auth.js`: palavras-passe, convites e sessões
 - `server/routes.js`: rotas comuns às duas versões · `local/`: versão local
 - `public/`: interface, um ficheiro por página. Para juntar uma aplicação ao hub, acrescente-a à lista `APPS` em `public/app.js`.

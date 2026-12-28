@@ -49,6 +49,15 @@ test('acesso por HTTP', async (t) => {
     assert.equal((await call('/api/admin/people', { cookie: session })).status, 403);
     assert.equal((await call('/api/admin/people', { cookie: manager })).status, 200);
   });
+  await t.test('o budget exige perfil próprio', async () => {
+    assert.equal((await call('/api/budget/overview?year=2027', { cookie: session })).status, 403);
+    assert.equal((await call('/api/budget/overview?year=2027', { cookie: manager })).status, 200);
+    db.prepare("UPDATE people SET budget_role = 'project' WHERE id = ?").run(memberId);
+    assert.equal((await call('/api/budget/overview?year=2027', { cookie: session })).status, 200);
+    assert.equal((await call('/api/budget/lines?year=2027', { cookie: session })).status, 403);
+    assert.equal((await call('/api/budget/lines', { cookie: session, body: { year: 2027, name: 'x', amount: 1 } })).status, 403);
+    assert.equal((await call('/api/budget/orders', { cookie: session, body: {} })).status, 400);
+  });
   await t.test('ninguém marca férias por outra pessoa, nem a gestão', async () => {
     const res = await call('/api/leave', { cookie: manager, body: { dates: ['2027-07-05'], type: 'vacation', personId: memberId, person_id: memberId, id: memberId } });
     assert.equal(res.status, 200);

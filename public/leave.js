@@ -107,7 +107,7 @@ export async function leavePage({ me, query, refresh }) {
   }
 
   const content = [
-    pageHead('As minhas férias', 'Marque e altere os seus dias sempre que precisar; mais ninguém o pode fazer por si. A marcação oficial continua a ser feita no sistema da empresa.', stepper(String(y), go(y - 1), go(y + 1))),
+    pageHead('As minhas férias', 'Marque e altere os seus dias sempre que precisar; mais ninguém o pode fazer por si. A marcação oficial continua a ser feita no sistema da empresa.', h('a', { class: 'button', href: '#/perfil' }, 'Dias a que tenho direito'), stepper(String(y), go(y - 1), go(y + 1))),
     h('section', { class: 'balances' }, mine.balances.map((b) => h('div', { class: 'card balance' },
       h('h2', null, h('i', { class: `key ${b.type}` }), b.label),
       b.total || b.used ? [

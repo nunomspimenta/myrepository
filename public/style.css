@@ -59,6 +59,10 @@ main { max-width: 1360px; margin: 0 auto; padding: 1.6rem 1.5rem 4rem; }
 /* Controlos */
 button, input, select, textarea { font: inherit; color: inherit; }
 button { padding: .45rem .9rem; min-height: 36px; border: 1px solid #bcc6d1; border-radius: 7px; background: var(--surface); cursor: pointer; }
+a.button { padding: .4rem .9rem; border: 1px solid #bcc6d1; border-radius: 7px; background: var(--surface); color: inherit; text-decoration: none; }
+a.button:hover { border-color: var(--blue); }
+.people-list { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.auth .people-list button { margin: 0; text-align: left; display: flex; justify-content: space-between; }
 button:hover:not(:disabled) { border-color: var(--blue); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }

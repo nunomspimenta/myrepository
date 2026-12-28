@@ -13,7 +13,12 @@ export function h(tag, props, ...children) {
   return el;
 }
 
+let localHandler = null;
+/** Na versão local, os pedidos são respondidos no próprio browser. */
+export const useLocal = (handler) => { localHandler = handler; };
+
 export async function api(path, body) {
+  if (localHandler) return localHandler(path, body);
   let res;
   try {
     res = await fetch(`/api${path}`, body === undefined ? {} : {

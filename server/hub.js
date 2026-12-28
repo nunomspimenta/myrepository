@@ -17,11 +17,14 @@ export const DEFAULT_RULES = {
   warnPct: 60,
   criticalPct: 50,
   minOfficeDays: 3,
+  admissionDaysPerMonth: 2, // no ano de admissão, por cada mês completo de trabalho
+  admissionMaxDays: 20,
   carryoverMonth: 4, // as férias por gozar podem ser usadas até ao fim deste mês; 0 = não transitam
 };
 const RULE_LIMITS = {
   vacationDays: [0, 60], toleranceDays: [0, 30], personalHours: [0, 200], hoursPerDay: [1, 12],
   seniorityYears: [0, 50], seniorityDays: [0, 30], warnPct: [0, 100], criticalPct: [0, 100], minOfficeDays: [0, 5], carryoverMonth: [0, 12],
+  admissionDaysPerMonth: [0, 5], admissionMaxDays: [0, 60],
 };
 export const LEAVE_TYPES = {
   vacation: 'Férias', tolerance: 'Dia de tolerância', personal: 'Motivos Particulares', seniority: 'Dias de antiguidade',
@@ -181,6 +184,59 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     return p.seniority_override === 1 ? p.start_date : addYears(p.start_date, r.seniorityYears);
   }
 
+  /** Direito anual de cada tipo: o valor automático e o que a pessoa indicou no perfil (se indicou). */
+  function entitlement(p, year, r = rules()) {
+    const joined = yearOf(p.start_date);
+    const month = Number(p.start_date.slice(5, 7));
+    const fullMonths = p.start_date.endsWith('-01') ? 13 - month : 12 - month;
+    const senior = seniorityFrom(p, r);
+    const auto = {
+      vacation: year < joined ? 0 : year === joined ? Math.min(r.admissionMaxDays, fullMonths * r.admissionDaysPerMonth) : r.vacationDays,
+      tolerance: r.toleranceDays,
+      personal: r.personalHours,
+      seniority: senior !== null && senior <= `${year}-12-31` ? r.seniorityDays : 0,
+    };
+    const declared = new Map(all('SELECT type, amount FROM entitlements WHERE person_id = ? AND year = ?', p.id, year).map((x) => [x.type, x.amount]));
+    return Object.fromEntries(Object.keys(LEAVE_TYPES).map((t) => [t, { auto: auto[t], declared: declared.get(t) ?? null, total: declared.get(t) ?? auto[t] }]));
+  }
+
+  const profile = (me, year) => {
+    checkDate(`${year}-01-01`);
+    const e = entitlement(me, year);
+    return { ...publicPerson(me), year, admissionYear: yearOf(me.start_date) === year, entitlement: Object.keys(e).map((type) => ({ type, label: LEAVE_TYPES[type], unit: type === 'personal' ? 'h' : 'd', ...e[type] })) };
+  };
+
+  /** A pessoa indica os dias a que tem direito num ano; null repõe o cálculo automático. */
+  function saveEntitlement(me, { year, values }) {
+    checkDate(`${year}-01-01`);
+    if (!values || typeof values !== 'object') fail('Pedido inválido.');
+    const limits = { vacation: 'vacationDays', tolerance: 'toleranceDays', personal: 'personalHours', seniority: 'seniorityDays' };
+    for (const [type, rule] of Object.entries(limits)) {
+      const v = values[type] ?? null, [min, max] = RULE_LIMITS[rule];
+      if (v !== null && (typeof v !== 'number' || !(v >= min && v <= max) || !Number.isInteger(type === 'personal' ? v * 2 : v))) {
+        fail(`${LEAVE_TYPES[type]}: indique um valor entre ${min} e ${max}.`);
+      }
+    }
+    // Inclui os anos seguintes, porque baixar o direito também reduz os dias que transitam
+    const snapshot = () => [0, 1, 2, 3].flatMap((n) => balances(me, year + n).map((b) => ({ label: b.label, year: year + n, left: b.left })));
+    const before = snapshot(), old = entitlement(me, year);
+    tx(() => {
+      const changes = [];
+      for (const type of Object.keys(limits)) {
+        const v = values[type] ?? null;
+        if (v === old[type].declared) continue;
+        if (v === null) run('DELETE FROM entitlements WHERE person_id = ? AND year = ? AND type = ?', me.id, year, type);
+        else run('INSERT OR REPLACE INTO entitlements VALUES (?,?,?,?)', me.id, year, type, v);
+        const unit = type === 'personal' ? 'h' : '';
+        changes.push(`${LEAVE_TYPES[type]}: ${old[type].total}${unit} → ${v === null ? `automático (${old[type].auto}${unit})` : `${v}${unit}`}`);
+      }
+      snapshot().forEach((b, i) => {
+        if (b.left < 0 && b.left < before[i].left) fail(`${b.label} de ${b.year}: já tem mais marcado do que isso. Desmarque primeiro.`);
+      });
+      if (changes.length) audit(me, 'Direito a férias alterado', `${year} · ${changes.join('; ')}`);
+    });
+  }
+
   /** Dias de férias vindos do ano anterior. confirmed = false quando o hub não tem dados para os calcular. */
   function carryover(p, year, r) {
     if (!r.carryoverMonth) return null;
@@ -200,7 +256,8 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     const carry = carryover(p, year, r);
     const fromCarry = carry ? Math.min(carry.total, count(carry.until)) : 0;
     const used = count(`${year}-12-31`) - fromCarry;
-    return { total: r.vacationDays, used, left: r.vacationDays - used, carry: carry && { ...carry, used: fromCarry, left: carry.total - fromCarry } };
+    const { total } = entitlement(p, year, r).vacation;
+    return { total, used, left: total - used, carry: carry && { ...carry, used: fromCarry, left: carry.total - fromCarry } };
   }
 
   function setCarryover(actor, { id, year, days }) {
@@ -217,16 +274,15 @@ export function createHub(db, { today = todayInLisbon } = {}) {
   function balances(p, year) {
     const r = rules();
     const from = seniorityFrom(p, r);
-    const eligible = from !== null && from <= `${year}-12-31`;
+    const right = entitlement(p, year, r);
     const used = { vacation: 0, tolerance: 0, personal: 0, seniority: 0 };
     for (const l of all('SELECT type, hours FROM leave_days WHERE person_id = ? AND date BETWEEN ? AND ?', p.id, `${year}-01-01`, `${year}-12-31`)) {
       used[l.type] += l.type === 'personal' ? (l.hours ?? r.hoursPerDay) : 1;
     }
-    const total = { vacation: r.vacationDays, tolerance: r.toleranceDays, personal: r.personalHours, seniority: eligible ? r.seniorityDays : 0 };
     return Object.keys(LEAVE_TYPES).map((type) => ({
       type, label: LEAVE_TYPES[type], unit: type === 'personal' ? 'h' : 'd',
-      total: total[type], used: used[type], left: total[type] - used[type],
-      ...(type === 'seniority' && { eligibleFrom: from }),
+      total: right[type].total, used: used[type], left: right[type].total - used[type], declared: right[type].declared !== null,
+      ...(type === 'seniority' && { eligibleFrom: right.seniority.declared === null ? from : null }),
       ...(type === 'vacation' && vacation(p, year, r)),
     }));
   }
@@ -256,7 +312,8 @@ export function createHub(db, { today = todayInLisbon } = {}) {
       if (isWeekend(d)) fail(`${fmt(d)} é fim de semana.`);
       if (hol.has(d)) fail(`${fmt(d)} é feriado (${hol.get(d)}). Não é preciso marcar férias.`);
       if (!isActive(me, d)) fail(`${fmt(d)} está fora do seu período no departamento.`);
-      if (type === 'seniority' && (senFrom === null || d < senFrom)) {
+      // Quem indicou o direito no perfil pode usá-lo em qualquer altura do ano
+      if (type === 'seniority' && entitlement(me, yearOf(d), r).seniority.declared === null && (senFrom === null || d < senFrom)) {
         fail(senFrom ? `Só pode usar os dias de antiguidade a partir de ${fmt(senFrom)}.` : 'Não tem direito a dias de antiguidade.');
       }
     }
@@ -536,6 +593,6 @@ export function createHub(db, { today = todayInLisbon } = {}) {
     listHolidays: (year) => { checkDate(`${year}-01-01`); return [...holidays(`${year}-01-01`, `${year}-12-31`)].map(([date, name]) => ({ date, name })); },
     addHoliday, removeHoliday, listPeople, savePerson,
     myLeave: (me, year) => { checkDate(`${year}-01-01`); return myLeave(me, year); },
-    setCarryover, bookLeave, cancelLeave, myOffice, saveSchedule, saveWeek, calendar, home, monitor, auditLog, audit,
+    profile, saveEntitlement, setCarryover, bookLeave, cancelLeave, myOffice, saveSchedule, saveWeek, calendar, home, monitor, auditLog, audit,
   };
 }

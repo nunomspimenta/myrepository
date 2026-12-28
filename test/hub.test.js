@@ -189,3 +189,27 @@ test('sem histórico, os dias transitados são indicados pela gestão', () => {
   hub.saveRules(m, { carryoverMonth: 0 });
   assert.equal(carry(), null);
 });
+
+test('ano de admissão: 2 dias por mês completo, até 20', () => {
+  const { hub, people: [m, p] } = setup();
+  const total = (startDate, year = 2027) => {
+    hub.savePerson(m, p.id, { name: 'P1', email: 'p1@x.pt', role: 'member', startDate });
+    return balance(hub, hub.person(p.id), 'vacation', year).total;
+  };
+  assert.deepEqual(['2027-01-01', '2027-02-01', '2027-03-01', '2027-03-15', '2027-09-01', '2027-12-01', '2027-12-02'].map((d) => total(d)), [20, 20, 20, 18, 8, 2, 0]);
+  assert.equal(total('2027-09-01', 2028), 25);
+  assert.equal(total('2026-09-01', 2027), 25);
+});
+
+test('cada pessoa indica no perfil os dias a que tem direito', () => {
+  const { hub, people: [, p] } = setup();
+  hub.saveEntitlement(p, { year: 2027, values: { vacation: 22, tolerance: 0, personal: 7, seniority: 2 } });
+  assert.deepEqual(hub.myLeave(p, 2027).balances.map((b) => b.total), [22, 0, 7, 2]);
+  assert.equal(balance(hub, p, 'vacation', 2028).total, 25);
+  hub.bookLeave(p, { dates: [week[0], week[1]], type: 'seniority' });
+  assert.throws(() => hub.saveEntitlement(p, { year: 2027, values: { seniority: 1 } }), /já tem mais marcado/);
+  assert.throws(() => hub.saveEntitlement(p, { year: 2027, values: { vacation: -1, seniority: 2 } }), /entre 0 e 60/);
+  hub.cancelLeave(p, { dates: [week[0], week[1]] });
+  hub.saveEntitlement(p, { year: 2027, values: {} });
+  assert.deepEqual(hub.myLeave(p, 2027).balances.map((b) => b.total), [25, 1, 14, 0]);
+});

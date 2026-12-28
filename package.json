@@ -4,11 +4,18 @@
   "private": true,
   "description": "Hub interno do departamento: férias e presença no escritório",
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": {
+    "node": ">=22.13"
+  },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "setup": "node --disable-warning=ExperimentalWarning scripts/setup.js",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.js",
+    "build:local": "node local/build.js",
     "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "sql.js": "^1.17.0"
   }
 }

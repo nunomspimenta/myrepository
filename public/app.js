@@ -4,6 +4,7 @@ import { calendarPage } from './calendar.js';
 import { leavePage } from './leave.js';
 import { officePage } from './office.js';
 import { adminPage } from './admin.js';
+import { profilePage } from './profile.js';
 
 // As aplicações do hub. Para acrescentar uma, basta criar a página e juntá-la a esta lista.
 export const APPS = [
@@ -14,7 +15,9 @@ export const APPS = [
 ];
 
 const root = document.getElementById('app');
+const PROFILE = { path: 'perfil', name: 'O meu perfil', page: profilePage };
 let me = null;
+let local = null; // só na versão local: { entry() } devolve o ecrã para escolher a pessoa
 let renderId = 0;
 
 function shell(active, content) {
@@ -23,7 +26,7 @@ function shell(active, content) {
     h('header', { class: 'top' },
       h('a', { class: 'brand', href: '#/' }, h('img', { src: '/icon.svg', alt: '', width: 26, height: 26 }), 'Hub do Departamento'),
       h('nav', { 'aria-label': 'Principal' }, link('', 'Início'), APPS.filter((a) => !a.manager || me.role === 'manager').map((a) => link(a.path, a.short))),
-      h('div', { class: 'who' }, h('span', null, me.name), h('button', { type: 'button', class: 'link', onclick: (e) => act(e.target, async () => { await api('/logout', {}); me = null; location.hash = '#/'; render(); }) }, 'Sair'))),
+      h('div', { class: 'who' }, h('a', { href: '#/perfil', title: 'O meu perfil', 'aria-current': active === 'perfil' ? 'page' : null }, me.name), h('button', { type: 'button', class: 'link', onclick: (e) => act(e.target, async () => { await api('/logout', {}); me = null; location.hash = '#/'; render(); }) }, local ? 'Mudar de pessoa' : 'Sair'))),
     h('main', null, content));
 }
 
@@ -60,9 +63,9 @@ async function render() {
   const id = ++renderId;
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...rest] = path.split('/');
-  if (name === 'convite') return invitePage(rest[0]);
-  if (!me) return loginPage();
-  const app = APPS.find((a) => a.path === name && (!a.manager || me.role === 'manager'));
+  if (name === 'convite' && !local) return invitePage(rest[0]);
+  if (!me) return local ? authCard('Hub do Departamento', 'Versão local: os dados ficam guardados apenas neste browser.', await local.entry()) : loginPage();
+  const app = [...APPS, PROFILE].find((a) => a.path === name && (!a.manager || me.role === 'manager'));
   try {
     const content = await (app?.page ?? homePage)({ me, rest, query: new URLSearchParams(query), refresh: render, apps: APPS.filter((a) => !a.manager || me.role === 'manager') });
     if (id !== renderId) return; // entretanto o utilizador mudou de página
@@ -78,11 +81,11 @@ async function render() {
   }
 }
 
-async function start() {
+export async function start(localMode) {
+  if (localMode) local = localMode;
   try { me = await api('/me'); } catch (e) { me = null; if (e.status !== 401) toast(e.message, true); }
   render();
 }
 
 window.addEventListener('hashchange', render);
 window.addEventListener('session-ended', () => { if (me) { me = null; toast('A sua sessão terminou. Entre novamente.', true); render(); } });
-start();

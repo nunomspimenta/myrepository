@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { extname } from 'node:path';
 import { createHub, AppError } from './hub.js';
 import { createAuth } from './auth.js';
+import { hubRoutes } from './routes.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
 const HEADERS = {
@@ -25,39 +26,18 @@ export function createApp(db, options = {}) {
   const cookie = (value, age) => ({ 'Set-Cookie': `${COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${secure}` });
   const withInvite = (id) => ({ id, invite: auth.createInvite(id) });
 
-  // [método, caminho, acesso, função]
   const routes = [
     ['POST', '/api/login', 'public', async ({ body }) => ({ headers: cookie(await auth.login(body.email, body.password), auth.maxAge) })],
     ['POST', '/api/invite/info', 'public', ({ body }) => auth.inviteInfo(body.token)],
     ['POST', '/api/invite/accept', 'public', async ({ body }) => ({ headers: cookie(await auth.acceptInvite(body.token, body.password), auth.maxAge) })],
     ['POST', '/api/logout', 'member', ({ token }) => { auth.logout(token); return { headers: cookie('', 0) }; }],
-    ['GET', '/api/me', 'member', ({ me }) => ({ ...hub.publicPerson(me), today: hub.today(), rules: hub.rules() })],
-    ['GET', '/api/home', 'member', ({ me }) => hub.home(me)],
-    ['GET', '/api/calendar', 'member', ({ me, query }) => hub.calendar(me, query.get('from'), query.get('to'))],
-    // Férias e escritório: a pessoa é sempre a da sessão, nunca um parâmetro do pedido
-    ['GET', '/api/leave', 'member', ({ me, query }) => hub.myLeave(me, Number(query.get('year')))],
-    ['POST', '/api/leave', 'member', ({ me, body }) => hub.bookLeave(me, body)],
-    ['POST', '/api/leave/cancel', 'member', ({ me, body }) => hub.cancelLeave(me, body)],
-    ['GET', '/api/office', 'member', ({ me, query }) => hub.myOffice(me, query.get('week'))],
-    ['POST', '/api/office/week', 'member', ({ me, body }) => hub.saveWeek(me, body.week, body)],
-    ['POST', '/api/office/schedule', 'member', ({ me, body }) => hub.saveSchedule(me, body)],
-
-    ['GET', '/api/admin/monitor', 'manager', ({ me, query }) => hub.monitor(me, Number(query.get('year')))],
-    ['GET', '/api/admin/people', 'manager', () => hub.listPeople()],
-    ['POST', '/api/admin/people', 'manager', ({ me, body }) => withInvite(hub.savePerson(me, null, body))],
-    ['POST', '/api/admin/people/update', 'manager', ({ me, body }) => { hub.savePerson(me, hub.person(Number(body.id)).id, body); }],
     ['POST', '/api/admin/people/invite', 'manager', ({ me, body }) => {
       const p = hub.person(Number(body.id));
       if (!hub.isActive(p)) throw new AppError(400, 'Esta pessoa não está ativa no departamento.');
       hub.audit(me, 'Ligação de acesso criada', p.name);
       return withInvite(p.id);
     }],
-    ['POST', '/api/admin/carryover', 'manager', ({ me, body }) => hub.setCarryover(me, body)],
-    ['GET', '/api/admin/holidays', 'manager', ({ query }) => hub.listHolidays(Number(query.get('year')))],
-    ['POST', '/api/admin/holidays', 'manager', ({ me, body }) => hub.addHoliday(me, body)],
-    ['POST', '/api/admin/holidays/remove', 'manager', ({ me, body }) => hub.removeHoliday(me, body.date)],
-    ['POST', '/api/admin/rules', 'manager', ({ me, body }) => hub.saveRules(me, body)],
-    ['GET', '/api/admin/audit', 'manager', ({ query }) => hub.auditLog(query.has('before') ? Number(query.get('before')) : undefined)],
+    ...hubRoutes(hub, withInvite),
   ];
   const table = new Map(routes.map(([m, p, access, fn]) => [`${m} ${p}`, { access, fn }]));
 

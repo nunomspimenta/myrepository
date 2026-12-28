@@ -42,7 +42,7 @@ function carryDialog(p, year, refresh) {
 async function coverage({ me, refresh }, y) {
   const m = await api(`/admin/monitor?year=${y}`);
   const r = me.rules;
-  const left = (p, t) => { const b = p.balances.find((x) => x.type === t); return b.total || b.used ? `${num(b.used)} / ${num(b.total)}${b.unit === 'h' ? 'h' : ''}` : '–'; };
+  const left = (p, t) => { const b = p.balances.find((x) => x.type === t); return b.total || b.used || b.declared ? `${num(b.used)} / ${num(b.total)}${b.unit === 'h' ? 'h' : ''}${b.declared ? ' *' : ''}` : '–'; };
   const carryCell = (p) => {
     const c = p.balances[0].carry;
     if (!c) return '–';
@@ -58,7 +58,7 @@ async function coverage({ me, refresh }, y) {
     h('section', { class: 'card' }, h('h2', null, 'Férias por mês'),
       table(['Mês', 'Dias de ausência', '', 'Mínimo a trabalhar', 'Dias de atenção', 'Dias críticos'], m.months.map((x) => h('tr', null, h('td', null, MONTHS[x.month - 1]), h('td', { class: 'n' }, String(x.absences)),
         h('td', { class: 'wide' }, bar((x.absences / Math.max(1, ...m.months.map((z) => z.absences))) * 100)), h('td', { class: 'n' }, `${num(x.lowest)}%`), h('td', { class: 'n' }, String(x.warn)), h('td', { class: 'n' }, String(x.critical)))))),
-    h('section', { class: 'card' }, h('h2', null, `Saldos de ${y}`), h('p', { class: 'muted' }, `Marcado / total de cada pessoa. Escolha o valor na coluna "De ${y - 1}" para indicar os dias que transitaram.`),
+    h('section', { class: 'card' }, h('h2', null, `Saldos de ${y}`), h('p', { class: 'muted' }, `Marcado / total de cada pessoa. Escolha o valor na coluna "De ${y - 1}" para indicar os dias que transitaram. O asterisco (*) assinala os valores indicados pela própria pessoa no perfil.`),
       table(['Pessoa', `De ${y - 1}`, 'Férias', 'Tolerância', 'Motivos Particulares', 'Antiguidade', 'Férias por marcar'], m.people.map((p) => h('tr', null, h('td', null, p.name), h('td', { class: 'n' }, carryCell(p)),
         ['vacation', 'tolerance', 'personal', 'seniority'].map((t) => h('td', { class: 'n' }, left(p, t))), h('td', { class: 'n' }, num(p.balances[0].left)))))),
   ];
@@ -92,7 +92,7 @@ function inviteDialog(name, token) {
   dialog.showModal();
 }
 
-function personDialog(p, refresh) {
+function personDialog(p, refresh, local) {
   const f = {
     name: h('input', { required: true, maxlength: 100, value: p?.name ?? '' }),
     email: h('input', { type: 'email', required: true, value: p?.email ?? '' }),
@@ -109,7 +109,7 @@ function personDialog(p, refresh) {
       const res = await api(p ? '/admin/people/update' : '/admin/people', p ? { id: p.id, ...body } : body);
       dialog.close();
       refresh();
-      if (p) toast('Dados guardados.'); else inviteDialog(body.name, res.invite);
+      if (p || local) toast('Dados guardados.'); else inviteDialog(body.name, res.invite);
     });
   } }, h('h2', null, p ? p.name : 'Adicionar pessoa'), field('Nome', f.name), field('Email', f.email), field('Perfil', f.role, 'A gestão vê a monitorização e altera pessoas, feriados e regras.'),
   h('div', { class: 'pair' }, field('Data de admissão', f.startDate), field('Data de saída', f.endDate, 'Último dia. Depois perde o acesso.')), field('Dias de antiguidade', f.seniority),
@@ -118,12 +118,12 @@ function personDialog(p, refresh) {
   dialog.showModal();
 }
 
-async function people({ refresh }) {
+async function people({ me, refresh }) {
   const list = await api('/admin/people');
-  return h('section', { class: 'card' }, h('div', { class: 'row' }, h('h2', null, `${plural(list.filter((p) => p.active).length, 'pessoa ativa', 'pessoas ativas')}`), h('button', { type: 'button', class: 'primary', onclick: () => personDialog(null, refresh) }, 'Adicionar pessoa')),
+  return h('section', { class: 'card' }, h('div', { class: 'row' }, h('h2', null, `${plural(list.filter((p) => p.active).length, 'pessoa ativa', 'pessoas ativas')}`), h('button', { type: 'button', class: 'primary', onclick: () => personDialog(null, refresh, me.local) }, 'Adicionar pessoa')),
     table(['Nome', 'Email', 'Perfil', 'Admissão', 'Acesso', ''], list.map((p) => h('tr', { class: p.active ? null : 'faded' }, h('td', null, p.name), h('td', null, p.email), h('td', null, p.role === 'manager' ? 'Gestão' : 'Equipa'), h('td', null, fmtFull(p.startDate)),
-      h('td', null, p.active ? (p.hasAccess ? 'Ativo' : 'Por ativar') : p.endDate ? `Saiu a ${fmtFull(p.endDate)}` : 'Ainda não entrou'),
-      h('td', { class: 'actions' }, h('button', { type: 'button', onclick: () => personDialog(p, refresh) }, 'Editar'), p.active && h('button', { type: 'button', onclick: (e) => act(e.target, async () => inviteDialog(p.name, (await api('/admin/people/invite', { id: p.id })).invite)) }, p.hasAccess ? 'Repor palavra-passe' : 'Nova ligação'))))));
+      h('td', null, p.active ? (me.local || p.hasAccess ? 'Ativo' : 'Por ativar') : p.endDate ? `Saiu a ${fmtFull(p.endDate)}` : 'Ainda não entrou'),
+      h('td', { class: 'actions' }, h('button', { type: 'button', onclick: () => personDialog(p, refresh, me.local) }, 'Editar'), p.active && !me.local && h('button', { type: 'button', onclick: (e) => act(e.target, async () => inviteDialog(p.name, (await api('/admin/people/invite', { id: p.id })).invite)) }, p.hasAccess ? 'Repor palavra-passe' : 'Nova ligação'))))));
 }
 
 async function holidays({ refresh }, y) {
@@ -143,6 +143,7 @@ async function holidays({ refresh }, y) {
 const RULES = [
   ['vacationDays', 'Dias de férias base', 'por ano'], ['toleranceDays', 'Dias de tolerância', 'por ano'], ['personalHours', 'Horas de Motivos Particulares', 'por ano'], ['hoursPerDay', 'Horas de um dia completo', ''],
   ['seniorityYears', 'Anos de casa para a antiguidade', ''], ['seniorityDays', 'Dias adicionais de antiguidade', 'por ano'],
+  ['admissionDaysPerMonth', 'Férias no ano de admissão', 'dias por mês completo de trabalho'], ['admissionMaxDays', 'Máximo no ano de admissão', 'dias'],
   ['carryoverMonth', 'Mês limite para usar férias do ano anterior', '4 = até ao fim de abril; 0 = não transitam.'],
   ['warnPct', 'Limite de atenção (%)', 'Assinala os dias com menos pessoas a trabalhar do que isto.'], ['criticalPct', 'Limite crítico (%)', 'Mínimo de pessoas a trabalhar em qualquer altura.'], ['minOfficeDays', 'Mínimo de dias habituais no escritório', 'por semana'],
 ];

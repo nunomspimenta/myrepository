@@ -13,6 +13,7 @@ continua a ser feita no sistema da empresa.
 - Entrar com a minha conta; quem não é do departamento não tem acesso
 - Marcar, alterar e desmarcar as minhas férias sempre que quiser, e só as minhas
 - Ver o saldo de cada tipo de dia e saber se tenho direito aos dias de antiguidade
+- Indicar no meu perfil os dias a que tenho direito
 - Usar os Motivos Particulares em dias completos ou em horas
 - Ser avisado quando a minha marcação deixa a equipa com pouca cobertura
 - Ver no calendário da equipa quem está de férias, quantas pessoas são e que percentagem representam
@@ -35,21 +36,20 @@ continua a ser feita no sistema da empresa.
 
 ## Regras e interpretações
 
-As linhas marcadas com ◆ são interpretações do pedido original e devem ser confirmadas.
-
 | Tema | Regra |
 | --- | --- |
 | Saldos anuais | 25 dias de férias, 1 dia de tolerância e 14h de Motivos Particulares (1 dia = 7h) |
-| Antiguidade ◆ | 2 dias, utilizáveis a partir do dia em que a pessoa completa 5 anos de casa. A gestão pode dar ou retirar o direito a cada pessoa |
+| Antiguidade | 2 dias, utilizáveis a partir do dia em que a pessoa completa 5 anos de casa. A gestão pode dar ou retirar o direito a cada pessoa |
 | Transição de saldo | Os dias de férias base por gozar podem ser usados até 30 de abril do ano seguinte e são os primeiros a ser gastos. Depois expiram. O mês limite é ajustável nas regras |
-| Transição de outros dias ◆ | A tolerância, os Motivos Particulares e a antiguidade não transitam |
+| Transição de outros dias | A tolerância, os Motivos Particulares e a antiguidade não transitam |
 | Transição no primeiro ano | Sem o ano anterior registado, a aplicação não calcula: mostra "Por confirmar" e a gestão indica os dias de cada pessoa |
-| Ano de admissão ◆ | Não há cálculo proporcional: a pessoa recebe o saldo completo |
+| Ano de admissão | 2 dias úteis de férias por cada mês completo de trabalho até ao final do ano, no máximo 20. Os outros tipos não são reduzidos |
+| Direito indicado no perfil | Cada pessoa pode corrigir, por ano, os dias a que tem direito. O valor indicado substitui o automático, fica no histórico e é assinalado à gestão |
 | Cobertura | Abaixo de 60% ou de 50% há um aviso, mas a marcação não é impedida |
 | Percentagens | Calculadas sobre as pessoas ativas no departamento nesse dia |
-| Horas ◆ | Uma ausência de parte do dia não conta como pessoa de férias nem bloqueia o escritório |
-| Privacidade ◆ | A equipa vê que a pessoa está ausente; o tipo de ausência só é visível para a própria e para a gestão |
-| Justificação ◆ | Uma por semana, sempre que os dias registados diferem dos habituais disponíveis (sem férias nem feriados) |
+| Horas | Uma ausência de parte do dia não conta como pessoa de férias nem bloqueia o escritório |
+| Privacidade | A equipa vê que a pessoa está ausente; o tipo de ausência só é visível para a própria e para a gestão |
+| Justificação | Uma por semana, sempre que os dias registados diferem dos habituais disponíveis (sem férias nem feriados) |
 | Semana por registar | O calendário mostra os dias habituais como previstos |
 | Férias alteradas depois do registo | Se surgir uma diferença por justificar, a semana fica com o estado "Precisa de revisão" |
 | Novo feriado | Retira as férias marcadas nesse dia e devolve-as ao saldo |
@@ -70,6 +70,7 @@ As linhas marcadas com ◆ são interpretações do pedido original e devem ser 
 | `schedules` | Dias habituais de cada pessoa, com a data de início |
 | `office_weeks` | Registo semanal: dias no escritório e justificação |
 | `holidays`, `holiday_years` | Feriados e anos já preenchidos com os feriados nacionais |
+| `entitlements` | Direito anual indicado pela própria pessoa, por tipo de dia |
 | `carryovers` | Dias transitados indicados pela gestão, por pessoa e ano |
 | `settings` | Regras ajustáveis |
 | `audit` | Histórico de alterações |
@@ -81,6 +82,11 @@ As linhas marcadas com ◆ são interpretações do pedido original e devem ser 
 - **Dados:** SQLite, num único ficheiro. Adequado a um departamento, com um só servidor
 - **Interface:** HTML, CSS e JavaScript, para computador e telemóvel
 - **Acesso:** convite individual criado pela gestão e palavra-passe. As permissões são verificadas no servidor
+
+## Versão local
+
+Um único ficheiro HTML, com o mesmo código e as mesmas regras, para uso num só computador. Os dados ficam no browser, não há
+palavras-passe e não é partilhada entre pessoas. Para a equipa usar em conjunto é necessária a versão com servidor.
 
 ## Fora desta versão
 

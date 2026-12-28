@@ -5,7 +5,7 @@ O plano completo (requisitos, regras, modelo de dados e tecnologia) está em [do
 
 ## Experimentar
 
-Precisa apenas do Node.js 22.13 ou superior. Não há dependências para instalar.
+Precisa do Node.js 22.13 ou superior. Não há dependências para instalar.
 
 ```bash
 npm run demo
@@ -13,6 +13,23 @@ npm run demo
 
 Abra http://localhost:3000 e entre com `ana@exemplo.pt` (gestão) ou `bruno@exemplo.pt` (equipa), palavra-passe `demonstracao`.
 Os dados são fictícios e ficam em `data/demo.db`; apague esse ficheiro para recomeçar.
+
+## Versão local, sem instalar nada
+
+`hub-local.html` é a aplicação completa num único ficheiro: abre com duplo clique no Edge ou no Chrome e funciona sem rede.
+Serve para uso individual ou para demonstrações: os dados ficam só nesse browser, não há palavras-passe e nada é partilhado com outras pessoas.
+Limpar os dados do browser apaga-os, por isso use regularmente **Mudar de pessoa › Guardar cópia dos dados**.
+A cópia é uma base de dados do hub; para passar para a versão com servidor, indique-a em `DB_PATH` e corra `npm run setup` com o email de quem gere.
+
+Para gerar o ficheiro em `dist/hub-local.html`:
+
+```bash
+npm install
+```
+
+```bash
+npm run build:local
+```
 
 ## Usar com a equipa
 
@@ -52,4 +69,5 @@ npm test
 
 - `server/hub.js`: todas as regras de negócio
 - `server/app.js`: rotas e permissões · `server/auth.js`: palavras-passe, convites e sessões
+- `server/routes.js`: rotas comuns às duas versões · `local/`: versão local
 - `public/`: interface, um ficheiro por página. Para juntar uma aplicação ao hub, acrescente-a à lista `APPS` em `public/app.js`.
